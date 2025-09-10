@@ -212,6 +212,9 @@ backend:
         - working: false
           agent: "testing"
           comment: "❌ Contact form submission fails with 500 error. Root cause: Supabase RLS policy violation - 'new row violates row-level security policy for table contacts'. This is a Supabase configuration issue, not a code issue."
+        - working: false
+          agent: "testing"
+          comment: "❌ RETESTED: Contact form still failing with HTTP 500 'Failed to send message'. RLS policy fixes in fix-supabase-rls.sql have NOT been applied to the Supabase database yet. The code is correct, but database policies need to be updated."
 
   - task: "View Count Increment Feature"
     implemented: true
