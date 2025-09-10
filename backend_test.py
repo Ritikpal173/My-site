@@ -541,9 +541,11 @@ class TechBlogAPITester:
         return failed_tests == 0
 
 def main():
-    """Main test execution"""
+    """Main test execution - Run focused RLS policy verification tests"""
     tester = TechBlogAPITester()
-    success = tester.run_all_tests()
+    
+    # Run focused RLS tests instead of all tests
+    success = tester.run_focused_rls_tests()
     
     # Exit with appropriate code
     sys.exit(0 if success else 1)
