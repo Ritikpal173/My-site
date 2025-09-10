@@ -270,9 +270,8 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Supabase RLS Policy Configuration"
-    - "Contact Form Submission Fix"
-    - "View Count Increment Fix"
+    - "Supabase RLS Policy Application Required"
+    - "Manual Database Configuration Needed"
   stuck_tasks:
     - "POST /api/posts with path=contacts - Contact Form Submission"
     - "View Count Increment Feature"
