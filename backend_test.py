@@ -306,7 +306,185 @@ class TechBlogAPITester:
         
         return []
     
-    def run_all_tests(self):
+    def test_view_count_increment(self):
+        """Test view count increment when fetching single post by slug"""
+        try:
+            slug = "welcome-to-tech-blog-platform"
+            
+            # First, get the current view count
+            response1 = self.session.get(f"{API_BASE}/posts?slug={slug}")
+            if response1.status_code != 200:
+                self.log_test("View Count Increment Test", False, f"Failed to fetch initial post: HTTP {response1.status_code}")
+                return
+            
+            data1 = response1.json()
+            initial_view_count = data1.get('viewCount', 0)
+            
+            # Wait a moment and fetch again to trigger view count increment
+            import time
+            time.sleep(1)
+            
+            response2 = self.session.get(f"{API_BASE}/posts?slug={slug}")
+            if response2.status_code != 200:
+                self.log_test("View Count Increment Test", False, f"Failed to fetch post second time: HTTP {response2.status_code}")
+                return
+            
+            data2 = response2.json()
+            new_view_count = data2.get('viewCount', 0)
+            
+            # Check if view count incremented
+            if new_view_count > initial_view_count:
+                self.log_test(
+                    "View Count Increment Test", 
+                    True, 
+                    f"View count incremented from {initial_view_count} to {new_view_count}",
+                    {'initial_count': initial_view_count, 'new_count': new_view_count}
+                )
+                return True
+            else:
+                self.log_test(
+                    "View Count Increment Test", 
+                    False, 
+                    f"View count did not increment (remained at {initial_view_count})",
+                    {'initial_count': initial_view_count, 'new_count': new_view_count}
+                )
+                return False
+                
+        except Exception as e:
+            self.log_test("View Count Increment Test", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_multiple_contact_submissions(self):
+        """Test multiple contact form submissions with different data"""
+        try:
+            contact_submissions = [
+                {
+                    "path": "contacts",
+                    "name": "Alice Johnson",
+                    "email": "alice.johnson@example.com",
+                    "subject": "Website Feedback",
+                    "message": "Great blog platform! Love the design and functionality."
+                },
+                {
+                    "path": "contacts",
+                    "name": "Bob Smith",
+                    "email": "bob.smith@example.com",
+                    "subject": "Technical Question",
+                    "message": "I have a question about the API integration. Can you help?"
+                },
+                {
+                    "path": "contacts",
+                    "name": "Carol Davis",
+                    "email": "carol.davis@example.com",
+                    "subject": "Partnership Inquiry",
+                    "message": "I'm interested in discussing a potential partnership opportunity."
+                }
+            ]
+            
+            successful_submissions = 0
+            
+            for i, contact_data in enumerate(contact_submissions, 1):
+                response = self.session.post(
+                    f"{API_BASE}/posts",
+                    json=contact_data,
+                    headers={'Content-Type': 'application/json'}
+                )
+                
+                if response.status_code == 200:
+                    data = response.json()
+                    if data.get('success') == True:
+                        successful_submissions += 1
+                        print(f"  ✅ Contact submission {i}/3 successful")
+                    else:
+                        print(f"  ❌ Contact submission {i}/3 failed: Unexpected response format")
+                else:
+                    print(f"  ❌ Contact submission {i}/3 failed: HTTP {response.status_code}")
+            
+            if successful_submissions == len(contact_submissions):
+                self.log_test(
+                    "Multiple Contact Submissions Test", 
+                    True, 
+                    f"All {successful_submissions} contact submissions successful",
+                    {'successful_count': successful_submissions, 'total_count': len(contact_submissions)}
+                )
+                return True
+            else:
+                self.log_test(
+                    "Multiple Contact Submissions Test", 
+                    False, 
+                    f"Only {successful_submissions}/{len(contact_submissions)} contact submissions successful",
+                    {'successful_count': successful_submissions, 'total_count': len(contact_submissions)}
+                )
+                return False
+                
+        except Exception as e:
+            self.log_test("Multiple Contact Submissions Test", False, f"Exception: {str(e)}")
+            return False
+    
+    def run_focused_rls_tests(self):
+        """Run focused tests for RLS policy fixes"""
+        print("=" * 80)
+        print("FOCUSED RLS POLICY VERIFICATION TESTS")
+        print("=" * 80)
+        print(f"Testing API Base URL: {API_BASE}")
+        print()
+        
+        # Test database connection first
+        if not self.test_database_connection():
+            print("❌ Database connection failed. Stopping tests.")
+            return False
+        
+        print()
+        print("Running RLS Policy Fix Verification...")
+        print("-" * 50)
+        
+        # Test the previously failing endpoints
+        print("\n1. Testing Contact Form Submission (Previously Failing):")
+        contact_success = self.test_create_contact()
+        
+        print("\n2. Testing Multiple Contact Submissions:")
+        multiple_contact_success = self.test_multiple_contact_submissions()
+        
+        print("\n3. Testing View Count Increment (Previously Failing):")
+        view_count_success = self.test_view_count_increment()
+        
+        print("\n4. Quick verification of existing functionality:")
+        self.test_get_all_posts()
+        self.test_get_post_by_slug()
+        self.test_get_posts_by_category()
+        
+        # Print focused summary
+        print()
+        print("=" * 80)
+        print("RLS POLICY FIX VERIFICATION SUMMARY")
+        print("=" * 80)
+        
+        critical_tests = [
+            ("Contact Form Submission", contact_success is not None),
+            ("Multiple Contact Submissions", multiple_contact_success),
+            ("View Count Increment", view_count_success)
+        ]
+        
+        passed_critical = sum(1 for _, success in critical_tests if success)
+        total_critical = len(critical_tests)
+        
+        print(f"Critical RLS Fix Tests: {passed_critical}/{total_critical} passed")
+        
+        for test_name, success in critical_tests:
+            status = "✅ WORKING" if success else "❌ STILL FAILING"
+            print(f"  {status} {test_name}")
+        
+        # Overall assessment
+        if passed_critical == total_critical:
+            print("\n🎉 SUCCESS: All RLS policy fixes are working correctly!")
+            print("   - Contact form submissions now work")
+            print("   - View count increment is functioning")
+            print("   - No more RLS policy violation errors")
+        else:
+            print(f"\n⚠️  PARTIAL SUCCESS: {passed_critical}/{total_critical} critical tests passed")
+            print("   Some RLS policy issues may still exist")
+        
+        return passed_critical == total_critical
         """Run all backend API tests"""
         print("=" * 80)
         print("TECH BLOG PLATFORM - SUPABASE INTEGRATION TESTING")
