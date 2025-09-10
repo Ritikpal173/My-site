@@ -1,104 +1,264 @@
-import { MongoClient } from 'mongodb'
-import { v4 as uuidv4 } from 'uuid'
 import { NextResponse } from 'next/server'
+import { supabase } from '../../../lib/supabase.js'
 
-// MongoDB connection
-let client
-let db
-
-async function connectToMongo() {
-  if (!client) {
-    client = new MongoClient(process.env.MONGO_URL)
-    await client.connect()
-    db = client.db(process.env.DB_NAME)
-  }
-  return db
-}
-
-// Helper function to handle CORS
-function handleCORS(response) {
-  response.headers.set('Access-Control-Allow-Origin', process.env.CORS_ORIGINS || '*')
-  response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-  response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-  response.headers.set('Access-Control-Allow-Credentials', 'true')
-  return response
-}
-
-// OPTIONS handler for CORS
-export async function OPTIONS() {
-  return handleCORS(new NextResponse(null, { status: 200 }))
-}
-
-// Route handler function
-async function handleRoute(request, { params }) {
-  const { path = [] } = params
-  const route = `/${path.join('/')}`
-  const method = request.method
-
+// GET /api/posts - Get all posts or single post
+export async function GET(request) {
   try {
-    const db = await connectToMongo()
+    const { searchParams } = new URL(request.url)
+    const slug = searchParams.get('slug')
+    const category = searchParams.get('category')
+    const featured = searchParams.get('featured')
+    const search = searchParams.get('search')
+    const limit = searchParams.get('limit') || 10
 
-    // Root endpoint - GET /api/root (since /api/ is not accessible with catch-all)
-    if (route === '/root' && method === 'GET') {
-      return handleCORS(NextResponse.json({ message: "Hello World" }))
-    }
-    // Root endpoint - GET /api/root (since /api/ is not accessible with catch-all)
-    if (route === '/' && method === 'GET') {
-      return handleCORS(NextResponse.json({ message: "Hello World" }))
-    }
+    let query = supabase
+      .from('posts')
+      .select(`
+        *,
+        users!posts_authorId_fkey (
+          name,
+          email,
+          avatarUrl
+        )
+      `)
+      .eq('published', true)
 
-    // Status endpoints - POST /api/status
-    if (route === '/status' && method === 'POST') {
-      const body = await request.json()
+    // Single post by slug
+    if (slug) {
+      const { data, error } = await query.eq('slug', slug).single()
       
-      if (!body.client_name) {
-        return handleCORS(NextResponse.json(
-          { error: "client_name is required" }, 
-          { status: 400 }
-        ))
+      if (!error && data) {
+        // Increment view count
+        await supabase
+          .from('posts')
+          .update({ viewCount: (data.viewCount || 0) + 1 })
+          .eq('id', data.id)
       }
-
-      const statusObj = {
-        id: uuidv4(),
-        client_name: body.client_name,
-        timestamp: new Date()
-      }
-
-      await db.collection('status_checks').insertOne(statusObj)
-      return handleCORS(NextResponse.json(statusObj))
-    }
-
-    // Status endpoints - GET /api/status
-    if (route === '/status' && method === 'GET') {
-      const statusChecks = await db.collection('status_checks')
-        .find({})
-        .limit(1000)
-        .toArray()
-
-      // Remove MongoDB's _id field from response
-      const cleanedStatusChecks = statusChecks.map(({ _id, ...rest }) => rest)
       
-      return handleCORS(NextResponse.json(cleanedStatusChecks))
+      return NextResponse.json(data || {})
     }
 
-    // Route not found
-    return handleCORS(NextResponse.json(
-      { error: `Route ${route} not found` }, 
-      { status: 404 }
-    ))
+    // Filter by category
+    if (category) {
+      query = query.eq('category', category)
+    }
 
+    // Filter by featured
+    if (featured === 'true') {
+      query = query.eq('featured', true)
+    }
+
+    // Search functionality
+    if (search) {
+      query = query.or(`title.ilike.%${search}%,content.ilike.%${search}%`)
+    }
+
+    // Apply limit and ordering
+    const { data, error } = await query
+      .order('createdAt', { ascending: false })
+      .limit(parseInt(limit))
+
+    if (error) {
+      console.error('Error fetching posts:', error)
+      return NextResponse.json({ error: 'Failed to fetch posts' }, { status: 500 })
+    }
+
+    return NextResponse.json(data || [])
   } catch (error) {
     console.error('API Error:', error)
-    return handleCORS(NextResponse.json(
-      { error: "Internal server error" }, 
-      { status: 500 }
-    ))
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
-// Export all HTTP methods
-export const GET = handleRoute
-export const POST = handleRoute
-export const PUT = handleRoute
-export const DELETE = handleRoute
-export const PATCH = handleRoute
+// POST /api/posts - Create new post (admin only)
+export async function POST(request) {
+  try {
+    const body = await request.json()
+    const { path } = body
+
+    // Handle different endpoints
+    if (path === 'posts') {
+      return await createPost(request, body)
+    } else if (path === 'comments') {
+      return await createComment(request, body)
+    } else if (path === 'contacts') {
+      return await createContact(request, body)
+    } else if (path === 'auth/signup') {
+      return await handleSignUp(request, body)
+    } else if (path === 'posts/like') {
+      return await likePost(request, body)
+    }
+
+    return NextResponse.json({ error: 'Invalid endpoint' }, { status: 404 })
+  } catch (error) {
+    console.error('API Error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+// Create new post
+async function createPost(request, body) {
+  const { title, content, category, tags, coverImage, excerpt, featured } = body
+
+  // Generate slug from title
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)+/g, '')
+
+  // Get current user from auth header
+  const authHeader = request.headers.get('authorization')
+  if (!authHeader) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const { data, error } = await supabase
+    .from('posts')
+    .insert([{
+      title,
+      slug,
+      content,
+      category,
+      tags: tags || [],
+      coverImage,
+      excerpt,
+      featured: featured || false,
+      authorId: 'admin-id' // This should be dynamic based on authenticated user
+    }])
+    .select()
+    .single()
+
+  if (error) {
+    console.error('Error creating post:', error)
+    return NextResponse.json({ error: 'Failed to create post' }, { status: 500 })
+  }
+
+  return NextResponse.json(data)
+}
+
+// Create comment
+async function createComment(request, body) {
+  const { postId, comment, parentId } = body
+
+  const { data, error } = await supabase
+    .from('comments')
+    .insert([{
+      postId,
+      comment,
+      parentId,
+      userId: 'user-id' // This should be dynamic based on authenticated user
+    }])
+    .select(`
+      *,
+      users!comments_userId_fkey (
+        name,
+        avatarUrl
+      )
+    `)
+    .single()
+
+  if (error) {
+    console.error('Error creating comment:', error)
+    return NextResponse.json({ error: 'Failed to create comment' }, { status: 500 })
+  }
+
+  return NextResponse.json(data)
+}
+
+// Create contact
+async function createContact(request, body) {
+  const { name, email, subject, message } = body
+
+  const { data, error } = await supabase
+    .from('contacts')
+    .insert([{
+      name,
+      email,
+      subject,
+      message
+    }])
+    .select()
+    .single()
+
+  if (error) {
+    console.error('Error creating contact:', error)
+    return NextResponse.json({ error: 'Failed to send message' }, { status: 500 })
+  }
+
+  return NextResponse.json({ success: true, data })
+}
+
+// Handle user signup
+async function handleSignUp(request, body) {
+  const { email, password, name } = body
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { name }
+    }
+  })
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 })
+  }
+
+  return NextResponse.json({ success: true, data })
+}
+
+// Like/unlike post
+async function likePost(request, body) {
+  const { postId, userId } = body
+
+  // Check if user already liked this post
+  const { data: existingLike } = await supabase
+    .from('post_likes')
+    .select('id')
+    .eq('postId', postId)
+    .eq('userId', userId)
+    .single()
+
+  if (existingLike) {
+    // Unlike - remove the like
+    const { error } = await supabase
+      .from('post_likes')
+      .delete()
+      .eq('postId', postId)
+      .eq('userId', userId)
+
+    if (error) {
+      return NextResponse.json({ error: 'Failed to unlike post' }, { status: 500 })
+    }
+
+    return NextResponse.json({ liked: false })
+  } else {
+    // Like - add the like
+    const { error } = await supabase
+      .from('post_likes')
+      .insert([{ postId, userId }])
+
+    if (error) {
+      return NextResponse.json({ error: 'Failed to like post' }, { status: 500 })
+    }
+
+    return NextResponse.json({ liked: true })
+  }
+}
+
+// GET comments for a post
+export async function getComments(postId) {
+  const { data, error } = await supabase
+    .from('comments')
+    .select(`
+      *,
+      users!comments_userId_fkey (
+        name,
+        avatarUrl
+      )
+    `)
+    .eq('postId', postId)
+    .order('createdAt', { ascending: true })
+
+  return { data: data || [], error }
+}
