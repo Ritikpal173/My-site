@@ -17,8 +17,8 @@ from dotenv import load_dotenv
 # Load environment variables
 load_dotenv()
 
-# Try internal URL first for testing
-BASE_URL = "http://localhost:3000"
+# Use external URL for testing
+BASE_URL = os.getenv('NEXT_PUBLIC_BASE_URL', 'https://hackcode-blog.preview.emergentagent.com')
 API_BASE = f"{BASE_URL}/api"
 
 class TechBlogAPITester:
