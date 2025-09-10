@@ -1,4 +1,5 @@
 -- Tech Blog Platform Database Setup
+-- Tech Blog Platform Database Setup
 -- Run this script in your Supabase SQL Editor (Settings → SQL Editor)
 
 -- Enable UUID extension for generating unique IDs
