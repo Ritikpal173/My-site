@@ -227,6 +227,9 @@ backend:
         - working: false
           agent: "testing"
           comment: "❌ View count increment not working. View count remains at 0 after multiple requests. Likely due to Supabase RLS policy preventing updates to posts table."
+        - working: false
+          agent: "testing"
+          comment: "❌ RETESTED: View count still not incrementing (remains at 0). RLS policy fixes in fix-supabase-rls.sql have NOT been applied to Supabase database. Current RLS policy only allows authors/admins to update posts, but anonymous users need permission to update viewCount field."
 
   - task: "Database Schema and Relationships"
     implemented: true
