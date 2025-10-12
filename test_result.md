@@ -378,12 +378,17 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Supabase RLS Policy Application Required"
-    - "Manual Database Configuration Needed"
+    - "Homepage Loading and Display"
+    - "Navigation and Theme Toggle"
+    - "Categories Page and Filtering"
+    - "Contact Form Functionality"
+    - "Authentication Pages (Login/Signup)"
+    - "Blog Post Display and Interactions"
+    - "Responsive Design (Mobile/Tablet/Desktop)"
   stuck_tasks:
     - "POST /api/posts with path=contacts - Contact Form Submission"
     - "View Count Increment Feature"
-  test_all: false
+  test_all: true
   test_priority: "high_first"
 
 agent_communication:
