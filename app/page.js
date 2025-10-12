@@ -56,9 +56,11 @@ export default function HomePage() {
     try {
       const response = await fetch(`/api/posts?search=${encodeURIComponent(searchQuery)}`)
       const data = await response.json()
-      setPosts(data)
+      // Ensure data is an array, fallback to empty array if error
+      setPosts(Array.isArray(data) ? data : [])
     } catch (error) {
       console.error('Error searching posts:', error)
+      setPosts([])
     }
   }
 
