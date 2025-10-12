@@ -39,10 +39,12 @@ export default function HomePage() {
     try {
       const response = await fetch('/api/posts?featured=true&limit=3')
       const data = await response.json()
-      setFeaturedPosts(data)
+      // Ensure data is an array, fallback to empty array if error
+      setFeaturedPosts(Array.isArray(data) ? data : [])
       setLoading(false)
     } catch (error) {
       console.error('Error fetching featured posts:', error)
+      setFeaturedPosts([])
       setLoading(false)
     }
   }
