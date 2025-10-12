@@ -27,9 +27,11 @@ export default function HomePage() {
     try {
       const response = await fetch('/api/posts?limit=6')
       const data = await response.json()
-      setPosts(data)
+      // Ensure data is an array, fallback to empty array if error
+      setPosts(Array.isArray(data) ? data : [])
     } catch (error) {
       console.error('Error fetching posts:', error)
+      setPosts([])
     }
   }
 
